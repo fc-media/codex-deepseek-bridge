@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import http from "node:http";
 import { createLogger } from "./logger.mjs";
-import { catalogModels } from "./models.mjs";
+import { catalogModels, foldToKnownSlug, OPENROUTER_BASE_URL, OPENROUTER_HTTP_REFERER_DEFAULT, OPENROUTER_TITLE_DEFAULT } from "./models.mjs";
 import { bridgeVersion } from "./version.mjs";
 import { extractBearer, readJsonBody, sendError, sendHtml, sendJson } from "./http.mjs";
 import { buildPromptDiagnostics } from "./prompt-diagnostics.mjs";
@@ -21,6 +21,9 @@ import {
 import { makeId, nowSeconds, redactSecrets } from "./util.mjs";
 
 function upstreamUrl(config, modelName = "") {
+  if (String(modelName || "").toLowerCase().startsWith("openrouter-")) {
+    return `${(config.openrouterBaseUrl || OPENROUTER_BASE_URL).replace(/\/+$/, "")}/chat/completions`;
+  }
   if (modelName.includes("glm-")) {
     return "https://open.bigmodel.cn/api/paas/v4/chat/completions";
   }
@@ -45,6 +48,10 @@ function readStoredKeyFile(config) {
 // Codex bearer. When DSCB_BRIDGE_API_KEY is set the bearer is only a local gate and
 // the upstream key must come from env or the stored file.
 function resolveApiKey(req, config, modelName = "") {
+  if (String(modelName || "").toLowerCase().startsWith("openrouter-")) {
+    const openrouterKey = config.openrouterKey || process.env.OPENROUTER_KEY || "";
+    return openrouterKey ? { apiKey: openrouterKey } : { error: "No OpenRouter API key available. Set OPENROUTER_KEY." };
+  }
   if (modelName.includes("glm-")) {
     const glmKey = process.env.GLM_API_KEY || process.env.ZHIPU_API_KEY || "";
     return glmKey ? { apiKey: glmKey } : { error: "No GLM API key available. Set GLM_API_KEY or ZHIPU_API_KEY." };
@@ -63,22 +70,29 @@ function resolveApiKey(req, config, modelName = "") {
   return { apiKey: stored || bearer };
 }
 
-async function callDeepSeek(body, config, apiKey, signal) {
-  return fetch(upstreamUrl(config, body.model), {
+async function callDeepSeek(body, config, apiKey, signal, routeModelName = "") {
+  const modelName = String(routeModelName || body.model || "");
+  return fetch(upstreamUrl(config, routeModelName || body.model), {
     method: "POST",
     headers: {
       authorization: `Bearer ${apiKey}`,
       "content-type": "application/json",
       accept: body.stream ? "text/event-stream" : "application/json",
+      ...(modelName.toLowerCase().startsWith("openrouter-")
+        ? {
+            "HTTP-Referer": config.openrouterHttpReferer || OPENROUTER_HTTP_REFERER_DEFAULT,
+            "X-OpenRouter-Title": config.openrouterTitle || OPENROUTER_TITLE_DEFAULT,
+          }
+        : {}),
     },
     body: JSON.stringify(body),
     signal,
   });
 }
 
-async function handleNonStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal, logger, requestId }) {
+async function handleNonStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal, logger, requestId, routeModelName }) {
   const startedAt = Date.now();
-  const upstream = await callDeepSeek(deepSeekBody, config, apiKey, signal);
+  const upstream = await callDeepSeek(deepSeekBody, config, apiKey, signal, routeModelName);
   const text = await upstream.text();
   if (!upstream.ok) {
     logger.requestFailed({
@@ -116,9 +130,9 @@ async function handleNonStreaming({ res, request, deepSeekBody, registry, config
   sendJson(res, 200, response);
 }
 
-async function handleStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal, logger, requestId }) {
+async function handleStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal, logger, requestId, routeModelName }) {
   const startedAt = Date.now();
-  const upstream = await callDeepSeek(deepSeekBody, config, apiKey, signal);
+  const upstream = await callDeepSeek(deepSeekBody, config, apiKey, signal, routeModelName);
   if (!upstream.ok || !upstream.body) {
     const text = await upstream.text().catch(() => "");
     const status = upstream.status || 502;
@@ -473,11 +487,12 @@ export function modelList(config) {
       vision: config.enableVision,
       includeFlash: config.includeFlash !== false,
       includeGlm: config.includeGlm === true,
+      includeOpenRouter: config.includeOpenRouter === true,
     }).map((model) => ({
       id: model.slug,
       object: "model",
       created: now,
-      owned_by: "deepseek",
+      owned_by: model.slug.startsWith("openrouter-") ? "openrouter" : "deepseek",
       display_name: model.display_name,
       description: model.description,
     })),
@@ -491,6 +506,7 @@ async function handleResponses(req, res, config, logger) {
   const requestId = makeId("req");
   const request = await readJsonBody(req);
   const reqModel = request.model || "";
+  const requestSlug = foldToKnownSlug(reqModel);
   const { apiKey, error } = resolveApiKey(req, config, reqModel);
   if (error) {
     sendError(res, 401, error);
@@ -508,7 +524,7 @@ async function handleResponses(req, res, config, logger) {
     requestId,
     request,
     upstream: {
-      url: upstreamUrl(config, deepSeekBody.model),
+      url: upstreamUrl(config, requestSlug),
       model: deepSeekBody.model,
       stream: deepSeekBody.stream === true,
       thinking: deepSeekBody.thinking,
@@ -519,10 +535,10 @@ async function handleResponses(req, res, config, logger) {
   });
 
   if (request.stream === true) {
-    await handleStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal: controller.signal, logger, requestId });
+    await handleStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal: controller.signal, logger, requestId, routeModelName: requestSlug });
     return;
   }
-  await handleNonStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal: controller.signal, logger, requestId });
+  await handleNonStreaming({ res, request, deepSeekBody, registry, config, apiKey, signal: controller.signal, logger, requestId, routeModelName: requestSlug });
 }
 
 export async function startServer(config) {
@@ -538,6 +554,7 @@ export async function startServer(config) {
           port: config.port,
           modelAlias: config.modelAlias,
           upstreamModel: config.upstreamModel,
+          openrouterBaseUrl: config.openrouterBaseUrl,
           logging: logger.enabled,
           report: "/report",
         });
@@ -614,6 +631,7 @@ export async function startServer(config) {
     process.stdout.write(
       `Codex DeepSeek Bridge listening on http://${config.host}:${port}\n` +
         `DeepSeek base: ${config.deepseekBaseUrl}\n` +
+        `OpenRouter base: ${config.openrouterBaseUrl || OPENROUTER_BASE_URL}\n` +
         `Model alias: ${config.modelAlias} -> ${config.upstreamModel}\n` +
         `Report: http://${config.host}:${port}/report\n`,
     );

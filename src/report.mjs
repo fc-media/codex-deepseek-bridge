@@ -284,10 +284,12 @@ export function buildReportData(config, events = []) {
       host: config.host,
       port: config.port,
       deepseekBaseUrl: config.deepseekBaseUrl,
+      openrouterBaseUrl: config.openrouterBaseUrl,
       modelAlias: config.modelAlias,
       upstreamModel: config.upstreamModel,
       enableVision: config.enableVision,
       apiKeyConfigured: Boolean(config.apiKey),
+      openrouterKeyConfigured: Boolean(config.openrouterKey),
       logDir: config.logDir || "",
       logPayloads: Boolean(config.logPayloads),
       bridgeApiKeyEnabled: Boolean(config.bridgeApiKey),
@@ -894,7 +896,9 @@ export function reportHtml() {
       var port = cfg.port != null ? cfg.port : '8787';
       return '<dl class="kvs">' +
         dl('DeepSeek key', cfg.apiKeyConfigured ? toneSpan('good', 'Stored') : toneSpan('bad', 'Not stored')) +
+        dl('OpenRouter key', cfg.openrouterKeyConfigured ? toneSpan('good', 'Stored') : muted('Not stored')) +
         dl('Upstream base URL', code(cfg.deepseekBaseUrl)) +
+        dl('OpenRouter base URL', code(cfg.openrouterBaseUrl || 'https://openrouter.ai/api/v1')) +
         dl('Model mapping', code(cfg.modelAlias) + '<span class="arrow">-&gt;</span>' + code(cfg.upstreamModel)) +
         dl('Local report URL', code('http://localhost:' + port + '/report')) +
         dl('Log file', (data.logFile ? code(data.logFile) : muted('Not configured')) + ' ' + (data.logFileExists ? toneSpan('good', 'exists') : toneSpan('warn', 'not created yet'))) +

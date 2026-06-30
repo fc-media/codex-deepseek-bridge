@@ -214,6 +214,28 @@ test("re-running setup with Desktop patch active updates the catalog without dup
   assert.equal(fs.readFileSync(path.join(bridgeHome, "deepseek-key"), "utf8").trim(), "deepseek-one");
 });
 
+test("setup publishes OpenRouter-labelled DeepSeek models when an OpenRouter key is available", () => {
+  const root = tempRoot();
+  const codexHome = path.join(root, "codex");
+  const bridgeHome = path.join(root, "bridge");
+
+  const result = configureCodex({
+    codexHome,
+    bridgeHome,
+    apiKey: "deepseek-one",
+    runCodex: makeRunCodex([]),
+    env: { OPENROUTER_KEY: "openrouter-secret" },
+  });
+
+  const catalog = JSON.parse(fs.readFileSync(result.catalogPath, "utf8"));
+  assert.deepEqual(catalog.models.map((entry) => entry.slug), [
+    "deepseek-pro",
+    "deepseek-flash",
+    "openrouter-deepseek-pro",
+    "openrouter-deepseek-flash",
+  ]);
+});
+
 // Returns the TOML table a key's first occurrence belongs to ("" = root).
 function tableOf(configText, key) {
   let section = "";

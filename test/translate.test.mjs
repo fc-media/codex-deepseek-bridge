@@ -206,20 +206,24 @@ test("normalizeReasoningEffort folds to none/high/xhigh", () => {
   assert.equal(normalizeReasoningEffort("max"), "xhigh");
 });
 
-test("resolveModelRequest folds legacy slugs to the two known slugs", () => {
+test("resolveModelRequest folds legacy slugs to the known slugs", () => {
   const config = buildRuntimeConfig({});
   assert.deepEqual(resolveModelRequest("deepseek-pro", config), {
     codexModel: "deepseek-pro",
     slug: "deepseek-pro",
     upstreamModel: "deepseek-v4-pro",
   });
+  assert.equal(resolveModelRequest("openrouter-deepseek-pro", config).slug, "openrouter-deepseek-pro");
+  assert.equal(resolveModelRequest("openrouter-deepseek-pro", config).upstreamModel, "deepseek/deepseek-v4-pro");
+  assert.equal(resolveModelRequest("openrouter-deepseek-flash", config).slug, "openrouter-deepseek-flash");
+  assert.equal(resolveModelRequest("openrouter-deepseek-flash", config).upstreamModel, "deepseek/deepseek-v4-flash");
   assert.equal(resolveModelRequest("deepseek-v4-flash", config).slug, "deepseek-flash");
   assert.equal(resolveModelRequest("deepseek-v4-flash", config).upstreamModel, "deepseek-v4-flash");
   assert.equal(resolveModelRequest("deepseek-codex", config).slug, "deepseek-pro");
   assert.equal(resolveModelRequest(undefined, config).slug, "deepseek-pro");
 });
 
-test("model catalog exposes exactly two slugs and three reasoning efforts", () => {
+test("model catalog exposes the direct DeepSeek slugs by default", () => {
   const catalog = buildModelCatalog();
   const slugs = catalog.models.map((model) => model.slug);
   assert.deepEqual(slugs, ["deepseek-pro", "deepseek-flash"]);
@@ -246,6 +250,18 @@ test("model catalog exposes exactly two slugs and three reasoning efforts", () =
   assert.equal(catalog.models[0].priority, 1);
   assert.equal(catalog.models[1].priority, 2);
   assert.equal(catalog.models[0].hidden, false);
+});
+
+test("model catalog can include OpenRouter-labelled DeepSeek choices", () => {
+  const catalog = buildModelCatalog({ includeOpenRouter: true });
+  assert.deepEqual(catalog.models.map((model) => model.slug), [
+    "deepseek-pro",
+    "deepseek-flash",
+    "openrouter-deepseek-pro",
+    "openrouter-deepseek-flash",
+  ]);
+  assert.equal(catalog.models[2].display_name, "DeepSeek Pro via OpenRouter");
+  assert.equal(catalog.models[3].display_name, "DeepSeek Flash via OpenRouter");
 });
 
 test("GLM models are opt-in and expose no unsupported reasoning efforts", () => {

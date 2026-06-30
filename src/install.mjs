@@ -451,7 +451,7 @@ export function configureCodex({
 
   // Catalog is regenerated from code every reconcile (single source of truth).
   const previousCatalog = fs.existsSync(catalogPath) ? fs.readFileSync(catalogPath, "utf8") : "";
-  const catalog = buildModelCatalog({ vision, includeFlash, includeGlm });
+  const catalog = buildModelCatalog({ vision, includeFlash, includeGlm, includeOpenRouter: Boolean(env.OPENROUTER_KEY) });
   writeJson(catalogPath, catalog);
   const catalogChanged = previousCatalog !== fs.readFileSync(catalogPath, "utf8");
 

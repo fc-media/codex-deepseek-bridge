@@ -98,6 +98,56 @@ test("serves non-streaming Responses requests", async (t) => {
   assert.match(await report.text(), /Codex DeepSeek Bridge Report/);
 });
 
+test("routes OpenRouter-labelled models to OpenRouter with the OpenRouter key", async (t) => {
+  let upstreamBody;
+  let upstreamAuth = "";
+  let upstreamReferer = "";
+  let upstreamTitle = "";
+  const mock = await startMockDeepSeek(async (req, res) => {
+    assert.equal(req.url, "/chat/completions");
+    upstreamAuth = req.headers.authorization || "";
+    upstreamReferer = req.headers["http-referer"] || "";
+    upstreamTitle = req.headers["x-openrouter-title"] || "";
+    upstreamBody = JSON.parse(await readBody(req));
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({
+      choices: [{ message: { content: "openrouter-ok" } }],
+      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+    }));
+  });
+  t.after(() => mock.server.close());
+
+  const config = buildRuntimeConfig({}, {
+    host: "127.0.0.1",
+    port: 0,
+    openrouterBaseUrl: mock.baseUrl,
+    openrouterKey: "openrouter-secret",
+    logDir: "",
+    quiet: true,
+  });
+  const bridge = await startServer(config);
+  t.after(() => bridge.close());
+  const port = bridge.address().port;
+
+  const response = await fetch(`http://127.0.0.1:${port}/v1/responses`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      model: "openrouter-deepseek-pro",
+      input: "hello",
+      stream: false,
+    }),
+  });
+  const json = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(upstreamAuth, "Bearer openrouter-secret");
+  assert.equal(upstreamReferer, "http://localhost:8787");
+  assert.equal(upstreamTitle, "Codex DeepSeek Bridge");
+  assert.equal(upstreamBody.model, "deepseek/deepseek-v4-pro");
+  assert.equal(json.output_text, "openrouter-ok");
+});
+
 test("uses Codex bearer token as DeepSeek key when process key is absent", async (t) => {
   let upstreamAuth = "";
   const mock = await startMockDeepSeek(async (req, res) => {

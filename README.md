@@ -84,8 +84,8 @@ If a newer bridge release is available, `setup` asks before upgrading and keeps 
 
 By default this keeps Codex on `deepseek-pro`. The composer shows `Custom` next to your reasoning
 effort (the screenshot up top is `deepseek-pro` running at max thinking) because current Codex Desktop
-builds do not render custom model names yet. Want both models with their real labels? See
-[Show both models in the picker](#show-both-models-in-the-picker-opt-in) below.
+builds do not render custom model names yet. Want the route-labelled DeepSeek/OpenRouter choices and
+their real labels in the picker? See [Show both models in the picker](#show-both-models-in-the-picker-opt-in) below.
 
 Reasoning effort maps straight through to DeepSeek: **Extra High** (and `max`) run `deepseek-pro` at
 maximum thinking, **High** is the middle setting, and **None** turns thinking off.
@@ -108,8 +108,8 @@ Setup is safe to run again. If you start with `setup` and later want the full pi
 
 ## Show both models in the picker (opt-in)
 
-Config-only setup publishes `deepseek-pro`. To get **both** `deepseek-pro` and `deepseek-flash` with
-their real labels in the picker, opt in to the Desktop patch:
+Config-only setup publishes `deepseek-pro`. To get **both** direct DeepSeek and OpenRouter-labelled
+DeepSeek choices with their real labels in the picker, opt in to the Desktop patch:
 
 ```bash
 ./codex-deepseek-bridge-macos setup --desktop-patch
@@ -125,6 +125,10 @@ but the renderer filters custom models out of the visible picker
 ([openai/codex#19694](https://github.com/openai/codex/issues/19694),
 [openai/codex#29156](https://github.com/openai/codex/issues/29156)). The patch edits your local Codex
 app files so the picker honors the local catalog. It does not download or distribute a modified Codex.
+
+Without the Desktop patch, setup intentionally publishes `deepseek-pro` only. `deepseek-flash` and
+the OpenRouter-labelled DeepSeek entries are published only when the Desktop compatibility patch is
+active.
 
 - **macOS:** patches `Codex.app/Contents/Resources/app.asar`, updates ASAR integrity, and re-signs the local bundle.
 - **Windows (writable install):** patches `resources/app.asar` after backing it up.
@@ -219,6 +223,7 @@ codex-deepseek-bridge doctor        # is the bridge healthy and configured?
 codex-deepseek-bridge doctor --live # make one real DeepSeek call, end to end
 codex-deepseek-bridge report        # open the local report
 codex-deepseek-bridge restore       # put Codex back the way it was
+codex-deepseek-bridge thread-brief <session-id> # summarize a local Codex thread for handoff
 ```
 
 On macOS, `doctor` also flags the signature and Keychain situation when the Desktop patch left Codex

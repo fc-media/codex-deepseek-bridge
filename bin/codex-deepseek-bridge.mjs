@@ -37,6 +37,7 @@ import {
   waitForCodexDesktop,
 } from "../src/codex-app.mjs";
 import { createFormatter } from "../src/cli-format.mjs";
+import { renderThreadSummary, summarizeThread } from "../src/thread-bridge.mjs";
 
 const REPO_URL = "https://github.com/JetXu-LLM/codex-deepseek-bridge";
 
@@ -61,6 +62,7 @@ Usage:
   codex-deepseek-bridge version
   codex-deepseek-bridge status
   codex-deepseek-bridge stop
+  codex-deepseek-bridge thread-brief <session-id> [--json] [--chars 700] [--recent 4]
 
 The DeepSeek API key is read from stdin (--from-stdin) or DEEPSEEK_API_KEY only.
 It is never accepted as an argument, printed, logged, or committed.
@@ -246,6 +248,10 @@ function catalogIncludesFlash(stateOrResult) {
   return Array.isArray(stateOrResult?.catalogModelIds) && stateOrResult.catalogModelIds.includes("deepseek-flash");
 }
 
+function catalogIncludesOpenRouter(stateOrResult) {
+  return Array.isArray(stateOrResult?.catalogModelIds) && stateOrResult.catalogModelIds.some((id) => String(id).startsWith("openrouter-"));
+}
+
 // Concise, prefix-free history status for the setup summary section.
 function historyStatusLine(result) {
   if (result?.historyPreserved) {
@@ -271,9 +277,15 @@ function loginStatusLine(loginMode) {
 }
 
 function modelsStatusLine(result) {
-  return catalogIncludesFlash(result)
-    ? "deepseek-pro and deepseek-flash published to the picker"
-    : "deepseek-pro active (shown as Custom unless the Desktop patch is applied)";
+  const hasFlash = catalogIncludesFlash(result);
+  const hasOpenRouter = catalogIncludesOpenRouter(result);
+  if (hasFlash && hasOpenRouter) {
+    return "direct DeepSeek, OpenRouter DeepSeek, and deepseek-flash published to the picker";
+  }
+  if (hasFlash) {
+    return "deepseek-pro and deepseek-flash published to the picker";
+  }
+  return "deepseek-pro active (shown as Custom unless the Desktop patch is applied)";
 }
 
 function setupUpgradeCheckSkipped(args, env) {
@@ -684,7 +696,9 @@ function renderSetupReport(fmt, { result, started, desktopPatch, platform }) {
     fmt.section("Next steps", [
       "1. Restart Codex",
       fullPicker
-        ? "2. Pick deepseek-pro or deepseek-flash in the model picker"
+        ? (catalogIncludesOpenRouter(result)
+          ? "2. Pick deepseek-pro, deepseek-flash, or the OpenRouter-labelled DeepSeek entries in the model picker"
+          : "2. Pick deepseek-pro or deepseek-flash in the model picker")
         : "2. Pick Custom in the model picker; it routes to deepseek-pro",
       "3. Watch traffic and cache stats: codex-deepseek-bridge report",
     ]),
@@ -1322,6 +1336,27 @@ function cmdCacheReport(config, args) {
   return 0;
 }
 
+function cmdThreadBrief(args, env) {
+  const sessionId = args._[0];
+  if (!sessionId) {
+    err("Usage: codex-deepseek-bridge thread-brief <session-id> [--json] [--chars 700] [--recent 4]");
+    return 1;
+  }
+  const maxChars = Number(args.chars || 700);
+  const recentCount = Number(args.recent || 4);
+  const summary = summarizeThread(sessionId, {
+    env,
+    maxChars: Number.isFinite(maxChars) && maxChars > 0 ? maxChars : 700,
+    recentCount: Number.isFinite(recentCount) && recentCount > 0 ? recentCount : 4,
+  });
+  if (args.json === true) {
+    out(JSON.stringify(summary, null, 2));
+    return 0;
+  }
+  process.stdout.write(renderThreadSummary(summary));
+  return 0;
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const command = argv[0] || "help";
@@ -1355,6 +1390,8 @@ async function main() {
       return cmdStatus(env, config);
     case "stop":
       return cmdStop(config);
+    case "thread-brief":
+      return cmdThreadBrief(args, env);
     case "serve":
       return cmdServe(config, env);
     case "cache-report":

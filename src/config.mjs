@@ -42,6 +42,7 @@ export function buildRuntimeConfig(env = process.env, overrides = {}) {
   const bridgeHome = overrides.bridgeHome ?? defaultBridgeHome(env);
   const logDir = resolveLogDir(env, overrides.logDir);
   const upstreamModels = overrides.upstreamModels ?? resolveUpstreamModels(env);
+  const openrouterKey = overrides.openrouterKey ?? env.OPENROUTER_KEY ?? "";
   const logPayloads = overrides.logPayloads ?? (
     env.DSCB_LOG_PAYLOADS === undefined ? true : isEnabled(env.DSCB_LOG_PAYLOADS)
   );
@@ -50,13 +51,18 @@ export function buildRuntimeConfig(env = process.env, overrides = {}) {
     host: overrides.host ?? env.HOST ?? "127.0.0.1",
     port: Number(overrides.port ?? env.PORT ?? 8787),
     deepseekBaseUrl: overrides.deepseekBaseUrl ?? env.DEEPSEEK_BASE_URL ?? DEFAULT_DEEPSEEK_BASE_URL,
+    openrouterBaseUrl: overrides.openrouterBaseUrl ?? env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1",
     upstreamModels,
     includeFlash: overrides.includeFlash ?? optionalBooleanEnv(env.DSCB_INCLUDE_FLASH, true),
     includeGlm: overrides.includeGlm ?? Boolean(env.GLM_API_KEY || env.ZHIPU_API_KEY),
+    includeOpenRouter: overrides.includeOpenRouter ?? Boolean(openrouterKey),
     upstreamModel: overrides.upstreamModel ?? upstreamModels[DEFAULT_CODEX_MODEL],
     modelAlias: overrides.modelAlias ?? DEFAULT_MODEL_ALIAS,
     enableVision: overrides.enableVision ?? isEnabled(env.DEEPSEEK_ENABLE_VISION || "0"),
     apiKey: overrides.apiKey ?? env.DEEPSEEK_API_KEY ?? "",
+    openrouterKey,
+    openrouterHttpReferer: overrides.openrouterHttpReferer ?? env.OPENROUTER_HTTP_REFERER ?? "http://localhost:8787",
+    openrouterTitle: overrides.openrouterTitle ?? env.OPENROUTER_TITLE ?? "Codex DeepSeek Bridge",
     storedKeyPath: overrides.storedKeyPath ?? path.join(bridgeHome, STORED_KEY_FILE),
     bridgeApiKey: overrides.bridgeApiKey ?? env.DSCB_BRIDGE_API_KEY ?? "",
     quiet: overrides.quiet ?? isEnabled(env.QUIET || "0"),
@@ -112,6 +118,7 @@ export function configFromArgs(args, env = process.env) {
     host: args.host,
     port: args.port,
     deepseekBaseUrl: args.deepseekBaseUrl || args["deepseek-base-url"],
+    openrouterBaseUrl: args.openrouterBaseUrl || args["openrouter-base-url"],
     enableVision: optionalBoolean(args.vision),
     bridgeApiKey: args.bridgeApiKey || args["bridge-api-key"],
     quiet: optionalBoolean(args.quiet),
