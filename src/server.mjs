@@ -20,7 +20,13 @@ import {
 } from "./translate.mjs";
 import { makeId, nowSeconds, redactSecrets } from "./util.mjs";
 
-function upstreamUrl(config) {
+function upstreamUrl(config, modelName = "") {
+  if (modelName.includes("glm-")) {
+    return "https://open.bigmodel.cn/api/paas/v4/chat/completions";
+  }
+  if (modelName.includes("gpt-") || modelName.includes("o1") || modelName.includes("o3")) {
+    return "https://api.openai.com/v1/chat/completions";
+  }
   return `${config.deepseekBaseUrl.replace(/\/+$/, "")}/chat/completions`;
 }
 
@@ -38,8 +44,15 @@ function readStoredKeyFile(config) {
 // Key resolution order (doc 03 §5): process env -> stored key file -> forwarded
 // Codex bearer. When DSCB_BRIDGE_API_KEY is set the bearer is only a local gate and
 // the upstream key must come from env or the stored file.
-function resolveApiKey(req, config) {
+function resolveApiKey(req, config, modelName = "") {
+  if (modelName.includes("glm-")) {
+    const glmKey = process.env.GLM_API_KEY || process.env.ZHIPU_API_KEY || "";
+    return glmKey ? { apiKey: glmKey } : { error: "No GLM API key available. Set GLM_API_KEY or ZHIPU_API_KEY." };
+  }
   const bearer = extractBearer(req.headers);
+  if (modelName.includes("gpt-") || modelName.includes("o1") || modelName.includes("o3")) {
+    return { apiKey: bearer };
+  }
   const stored = config.apiKey || readStoredKeyFile(config);
   if (config.bridgeApiKey) {
     if (bearer !== config.bridgeApiKey) {
@@ -51,7 +64,7 @@ function resolveApiKey(req, config) {
 }
 
 async function callDeepSeek(body, config, apiKey, signal) {
-  return fetch(upstreamUrl(config), {
+  return fetch(upstreamUrl(config, body.model), {
     method: "POST",
     headers: {
       authorization: `Bearer ${apiKey}`,
@@ -459,6 +472,7 @@ export function modelList(config) {
     data: catalogModels({
       vision: config.enableVision,
       includeFlash: config.includeFlash !== false,
+      includeGlm: config.includeGlm === true,
     }).map((model) => ({
       id: model.slug,
       object: "model",
@@ -476,7 +490,8 @@ async function handleResponses(req, res, config, logger) {
 
   const requestId = makeId("req");
   const request = await readJsonBody(req);
-  const { apiKey, error } = resolveApiKey(req, config);
+  const reqModel = request.model || "";
+  const { apiKey, error } = resolveApiKey(req, config, reqModel);
   if (error) {
     sendError(res, 401, error);
     return;
@@ -493,7 +508,7 @@ async function handleResponses(req, res, config, logger) {
     requestId,
     request,
     upstream: {
-      url: upstreamUrl(config),
+      url: upstreamUrl(config, deepSeekBody.model),
       model: deepSeekBody.model,
       stream: deepSeekBody.stream === true,
       thinking: deepSeekBody.thinking,
@@ -548,7 +563,32 @@ export async function startServer(config) {
         return;
       }
       if (req.method === "GET" && (url.pathname === "/models" || url.pathname === "/v1/models")) {
-        sendJson(res, 200, modelList(config));
+        const customModels = modelList(config).data || [];
+        const customModelIds = new Set(customModels.map(m => m.id));
+        let openaiModels = [];
+        const bearer = extractBearer(req.headers);
+        if (bearer) {
+          try {
+            const resOpenai = await fetch("https://api.openai.com/v1/models", {
+              headers: { Authorization: `Bearer ${bearer}` }
+            });
+            if (resOpenai.ok) {
+              const data = await resOpenai.json();
+              if (data && Array.isArray(data.data)) {
+                openaiModels = data.data.filter(m => !customModelIds.has(m.id));
+              }
+            } else {
+              const text = await resOpenai.text();
+              console.error("OpenAI /models returned", resOpenai.status, text);
+            }
+          } catch (e) {
+            console.error("Error fetching models from OpenAI:", e);
+          }
+        }
+        sendJson(res, 200, {
+          object: "list",
+          data: [...customModels, ...openaiModels]
+        });
         return;
       }
       if (req.method === "POST" && (url.pathname === "/responses" || url.pathname === "/v1/responses")) {

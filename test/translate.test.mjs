@@ -248,6 +248,19 @@ test("model catalog exposes exactly two slugs and three reasoning efforts", () =
   assert.equal(catalog.models[0].hidden, false);
 });
 
+test("GLM models are opt-in and expose no unsupported reasoning efforts", () => {
+  const catalog = buildModelCatalog({ includeGlm: true });
+  assert.deepEqual(catalog.models.map((model) => model.slug), [
+    "deepseek-pro",
+    "deepseek-flash",
+    "glm-5.2",
+    "glm-5v-turbo",
+  ]);
+  const glm = catalog.models.find((model) => model.slug === "glm-5.2");
+  assert.equal(glm.defaultReasoningEffort, "none");
+  assert.deepEqual(glm.supportedReasoningEfforts, []);
+});
+
 test("runtime config maps upstream models from env and keeps vision flag", () => {
   const config = configFromArgs({}, { DEEPSEEK_ENABLE_VISION: "1", DEEPSEEK_MODEL_PRO: "deepseek-v5-pro" });
   assert.equal(config.enableVision, true);

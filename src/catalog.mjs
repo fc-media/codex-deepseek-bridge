@@ -9,9 +9,9 @@ export const BRIDGE_PROVIDER_NAME = "DeepSeek (via Codex DeepSeek Bridge)";
 export const MANAGED_BLOCK_START = "# >>> codex-deepseek-bridge";
 export const MANAGED_BLOCK_END = "# <<< codex-deepseek-bridge";
 
-export function buildModelCatalog({ vision = false, includeFlash = true } = {}) {
+export function buildModelCatalog({ vision = false, includeFlash = true, includeGlm = false } = {}) {
   return {
-    models: catalogModels({ vision, includeFlash }),
+    models: catalogModels({ vision, includeFlash, includeGlm }),
   };
 }
 

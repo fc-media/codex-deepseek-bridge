@@ -11,8 +11,6 @@ export const MODEL_PRESETS = [
     slug: "deepseek-pro",
     displayName: "DeepSeek Pro",
     description: "DeepSeek Pro via the local Codex DeepSeek Bridge.",
-    // Codex app-server sorts custom catalog entries by ascending priority and
-    // marks the first returned entry as the desktop default.
     priority: 1,
   },
   {
@@ -21,6 +19,19 @@ export const MODEL_PRESETS = [
     description: "DeepSeek Flash via the local Codex DeepSeek Bridge.",
     priority: 2,
   },
+  {
+    slug: "glm-5.2",
+    displayName: "GLM-5.2",
+    description: "Zhipu AI GLM-5.2 Model",
+    priority: 3,
+  },
+  {
+    slug: "glm-5v-turbo",
+    displayName: "GLM-5V-Turbo",
+    description: "Zhipu AI Vision Model",
+    priority: 4,
+  },
+
 ];
 
 const REASONING_EFFORTS = [
@@ -33,6 +44,8 @@ export function resolveUpstreamModels(env = process.env) {
   return {
     "deepseek-pro": env.DEEPSEEK_MODEL_PRO || UPSTREAM_PRO_DEFAULT,
     "deepseek-flash": env.DEEPSEEK_MODEL_FLASH || UPSTREAM_FLASH_DEFAULT,
+    "glm-5.2": "glm-5.2",
+    "glm-5v-turbo": "glm-5v-turbo",
   };
 }
 
@@ -41,9 +54,11 @@ export function knownModelIds() {
 }
 
 // Fold any requested model (including legacy or dated slugs like deepseek-v4-pro)
-// to one of the two known Codex-facing slugs so old sessions keep working.
+// to one of the known Codex-facing slugs so old sessions keep working.
 export function foldToKnownSlug(requestedModel) {
   const value = String(requestedModel || DEFAULT_CODEX_MODEL).toLowerCase();
+  if (value.includes("glm-5v")) return "glm-5v-turbo";
+  if (value.includes("glm-5.2")) return "glm-5.2";
   if (value.includes("flash")) {
     return "deepseek-flash";
   }
@@ -60,13 +75,25 @@ export function resolveModelRequest(requestedModel, config = {}) {
   };
 }
 
-export function catalogModels({ vision = false, includeFlash = true } = {}) {
+export function catalogModels({ vision = false, includeFlash = true, includeGlm = false } = {}) {
   return MODEL_PRESETS
     .filter((model) => includeFlash || model.slug !== "deepseek-flash")
+    .filter((model) => includeGlm || !model.slug.startsWith("glm-"))
     .map((model) => modelCatalogEntry(model, { vision }));
 }
 
-function reasoningMetadata() {
+function reasoningMetadata(modelSlug) {
+  if (modelSlug.startsWith("glm-")) {
+    return {
+      default_reasoning_level: "none",
+      supported_reasoning_levels: [],
+      default_reasoning_summary: "auto",
+      supports_reasoning_summaries: false,
+      defaultReasoningEffort: "none",
+      supportedReasoningEfforts: [],
+    };
+  }
+
   return {
     default_reasoning_level: "xhigh",
     supported_reasoning_levels: REASONING_EFFORTS.map(({ effort, description }) => ({ effort, description })),
@@ -91,7 +118,7 @@ export function modelCatalogEntry(model, { vision = false } = {}) {
     description: model.description,
     base_instructions:
       "You are Codex, a coding agent working in the user's local workspace. Help with software tasks end to end: inspect the project before changing it, use tools when useful, keep edits scoped, avoid reverting user changes, verify your work, and report the result clearly.",
-    ...reasoningMetadata(),
+    ...reasoningMetadata(model.slug),
     context_window: 1000000,
     max_context_window: 1000000,
     max_output_tokens: 384000,

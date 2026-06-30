@@ -158,7 +158,7 @@ export function buildToolRegistry(responseTools = []) {
     if (options.custom) {
       customNames.add(originalName);
     }
-    chatTools.push({
+    const chatTool = {
       type: "function",
       function: {
         name: safeName,
@@ -166,11 +166,13 @@ export function buildToolRegistry(responseTools = []) {
         parameters: tool.parameters || {
           type: "object",
           properties: {},
-          additionalProperties: false,
         },
-        strict: tool.strict === true,
       },
-    });
+    };
+    if (chatTool.function.parameters) {
+      delete chatTool.function.parameters.additionalProperties;
+    }
+    chatTools.push(chatTool);
   };
 
   for (const tool of responseTools) {
@@ -515,12 +517,15 @@ export function buildChatMessages(responseRequest, registry, config) {
 export function buildDeepSeekRequest(responseRequest, registry, config) {
   const resolvedModel = resolveModelRequest(responseRequest.model, config);
   const thinking = mapDeepSeekThinking({ effort: responseRequest.reasoning?.effort });
+  const isGlm = resolvedModel.slug.includes("glm-");
   const body = {
     model: resolvedModel.upstreamModel,
     messages: buildChatMessages(responseRequest, registry, config),
     stream: responseRequest.stream === true,
-    ...thinking,
   };
+  if (!isGlm) {
+    Object.assign(body, thinking);
+  }
   if (registry.chatTools.length) {
     body.tools = registry.chatTools;
     body.tool_choice = mapToolChoice(responseRequest.tool_choice, registry, thinking.thinking.type);
@@ -532,7 +537,7 @@ export function buildDeepSeekRequest(responseRequest, registry, config) {
     body.response_format = { type: "json_object" };
   }
   const userId = responseRequest.metadata?.user_id || responseRequest.client_metadata?.user_id;
-  if (userId) {
+  if (userId && !isGlm) {
     body.metadata = { user_id: userId };
   }
   return body;

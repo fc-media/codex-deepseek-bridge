@@ -435,6 +435,7 @@ export function configureCodex({
   reasoningEffort = "xhigh",
   vision = false,
   includeFlash = true,
+  includeGlm = Boolean(env.GLM_API_KEY || env.ZHIPU_API_KEY),
   installMethod = "source",
   bridgeVersion = "0.0.0",
   runCodex = defaultRunCodex,
@@ -450,7 +451,7 @@ export function configureCodex({
 
   // Catalog is regenerated from code every reconcile (single source of truth).
   const previousCatalog = fs.existsSync(catalogPath) ? fs.readFileSync(catalogPath, "utf8") : "";
-  const catalog = buildModelCatalog({ vision, includeFlash });
+  const catalog = buildModelCatalog({ vision, includeFlash, includeGlm });
   writeJson(catalogPath, catalog);
   const catalogChanged = previousCatalog !== fs.readFileSync(catalogPath, "utf8");
 

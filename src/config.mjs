@@ -52,6 +52,7 @@ export function buildRuntimeConfig(env = process.env, overrides = {}) {
     deepseekBaseUrl: overrides.deepseekBaseUrl ?? env.DEEPSEEK_BASE_URL ?? DEFAULT_DEEPSEEK_BASE_URL,
     upstreamModels,
     includeFlash: overrides.includeFlash ?? optionalBooleanEnv(env.DSCB_INCLUDE_FLASH, true),
+    includeGlm: overrides.includeGlm ?? Boolean(env.GLM_API_KEY || env.ZHIPU_API_KEY),
     upstreamModel: overrides.upstreamModel ?? upstreamModels[DEFAULT_CODEX_MODEL],
     modelAlias: overrides.modelAlias ?? DEFAULT_MODEL_ALIAS,
     enableVision: overrides.enableVision ?? isEnabled(env.DEEPSEEK_ENABLE_VISION || "0"),
