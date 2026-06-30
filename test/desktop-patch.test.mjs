@@ -136,6 +136,21 @@ test("patchAsarModelPicker disables the Desktop hidden-model allowlist and updat
   assert.equal(second.status, "patched");
 });
 
+test("patchAsarModelPicker accepts comma-separated model picker declarations in current Codex builds", () => {
+  const root = tempRoot();
+  const appAsar = path.join(root, "app.asar");
+  writeFakeAsar(
+    appAsar,
+    "function Z({authMethod:e,availableModels:t,models:a,useHiddenModels:o}){let s=[],c=null,l=o&&e!==`amazonBedrock`,u=a.some(e=>e.hidden);return a.forEach(e=>{if(l?t.has(e.model):!e.hidden){s.push(e)}})}",
+  );
+
+  const result = patchAsarModelPicker(appAsar);
+  const after = readFakeAsar(appAsar);
+
+  assert.equal(result.status, "patched");
+  assert.match(after.content.toString("utf8"), /,l=0&&e!==`amazonBedrock`,/);
+});
+
 test("patchAsarModelPicker also unfilters recent history provider lists", () => {
   const root = tempRoot();
   const appAsar = path.join(root, "app.asar");

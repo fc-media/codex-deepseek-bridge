@@ -32,13 +32,13 @@ const EXACT_PATCHES = [
 ];
 
 const PATCH_NEEDLES = [
-  /([,;][A-Za-z_$][\w$]*=)([A-Za-z_$])(&&[A-Za-z_$][\w$]*!==`amazonBedrock`;)/g,
-  /([,;][A-Za-z_$][\w$]*=)([A-Za-z_$])(&&[A-Za-z_$][\w$]*!=="amazonBedrock";)/g,
+  /([,;][A-Za-z_$][\w$]*=)([A-Za-z_$])(&&[A-Za-z_$][\w$]*!==`amazonBedrock`[;,])/g,
+  /([,;][A-Za-z_$][\w$]*=)([A-Za-z_$])(&&[A-Za-z_$][\w$]*!=="amazonBedrock"[;,])/g,
 ];
 
 const APPLIED_NEEDLES = [
-  /[,;][A-Za-z_$][\w$]*=0&&[A-Za-z_$][\w$]*!==`amazonBedrock`;/,
-  /[,;][A-Za-z_$][\w$]*=0&&[A-Za-z_$][\w$]*!=="amazonBedrock";/,
+  /[,;][A-Za-z_$][\w$]*=0&&[A-Za-z_$][\w$]*!==`amazonBedrock`[;,]/,
+  /[,;][A-Za-z_$][\w$]*=0&&[A-Za-z_$][\w$]*!=="amazonBedrock"[;,]/,
 ];
 
 const HISTORY_PROVIDER_FILTER_BEFORE = "modelProviders:null";
