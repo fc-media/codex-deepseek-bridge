@@ -518,12 +518,13 @@ export function buildDeepSeekRequest(responseRequest, registry, config) {
   const resolvedModel = resolveModelRequest(responseRequest.model, config);
   const thinking = mapDeepSeekThinking({ effort: responseRequest.reasoning?.effort });
   const isGlm = resolvedModel.slug.includes("glm-");
+  const isLocal = resolvedModel.slug.startsWith("local-");
   const body = {
     model: resolvedModel.upstreamModel,
     messages: buildChatMessages(responseRequest, registry, config),
     stream: responseRequest.stream === true,
   };
-  if (!isGlm) {
+  if (!isGlm && !isLocal) {
     Object.assign(body, thinking);
   }
   if (registry.chatTools.length) {
@@ -537,7 +538,7 @@ export function buildDeepSeekRequest(responseRequest, registry, config) {
     body.response_format = { type: "json_object" };
   }
   const userId = responseRequest.metadata?.user_id || responseRequest.client_metadata?.user_id;
-  if (userId && !isGlm) {
+  if (userId && !isGlm && !isLocal) {
     body.metadata = { user_id: userId };
   }
   return body;
