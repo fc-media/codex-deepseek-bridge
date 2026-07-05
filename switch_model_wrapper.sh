@@ -36,6 +36,22 @@ if echo "$SLUG" | grep -q '^openrouter-'; then
   fi
 fi
 
+# Diagnostics: show model status in terminal
+if [ "$SLUG" = "diagnostics" ]; then
+  echo "=== Loaded Models ==="
+  ollama ps 2>/dev/null || echo "(ollama not found)"
+  echo ""
+  echo "=== Ollama Memory ==="
+  ps -eo pid,rss,comm | grep ollama | awk '{printf "RSS: %.1f GB\n", $2/1024/1024}'
+  echo ""
+  echo "=== Override ==="
+  cat /tmp/codex-model-override 2>/dev/null || echo "(none - using config model)"
+  echo ""
+  echo "=== Config Model ==="
+  grep "^model " ~/.codex/config.toml | head -1
+  exit 0
+fi
+
 OVERRIDE_FILE="/tmp/codex-model-override"
 
 if [ "$SLUG" = "openai" ]; then
