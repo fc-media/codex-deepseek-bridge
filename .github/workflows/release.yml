@@ -43,14 +43,6 @@ jobs:
       - name: Build self-contained binary
         run: npm run build:binary
 
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: |
-            dist/${{ matrix.asset }}
-            dist/${{ matrix.asset }}.sha256
-
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
